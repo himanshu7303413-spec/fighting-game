@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Street Punch - Arcade Fighter</title>
+<style>
+  body { background:#111; color:white; font-family: sans-serif; text-align:center; margin:0; }
+  canvas { background: linear-gradient(#2b1055, #7597de); display:block; margin:10px auto; border:3px solid white; border-radius:10px; }
+  .info { font-size:14px; opacity:0.8; }
+</style>
+</head>
+<body>
+<h1>🥊 STREET PUNCH 🥊</h1>
+<p class="info">A/D Move | W Jump | S Block | J Punch | K Kick | R Restart</p>
+<canvas id="game" width="800" height="400"></canvas>
+<p id="msg">First to 0 HP loses! Go!</p>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const msg = document.getElementById('msg');
+
+let p1, p2, keys = {};
+
+function reset(){
+  p1 = { x:150, y:300, w:50, h:80, hp:100, vy:0, onGround:true, blocking:false, attack:0, attackType:'', facing:1, color:'#ff4757', name:'YOU' };
+  p2 = { x:600, y:300, w:50, h:80, hp:100, vy:0, onGround:true, blocking:false, attack:0, attackType:'', facing:-1, color:'#2ed573', name:'CPU' };
+  msg.textContent = "First to 0 HP loses! Go!";
+}
+
+function drawFighter(p){
+  ctx.fillStyle = p.blocking ? '#57606f' : p.color;
+  // body
+  ctx.fillRect(p.x, p.y, p.w, p.h);
+  // head
+  ctx.fillStyle = '#ffeaa7';
+  ctx.fillRect(p.x+10, p.y-30, 30, 30);
+  // eye
+  ctx.fillStyle = 'black';
+  ctx.fillRect(p.x + (p.facing===1?30:5), p.y-20, 6, 6);
+  // attack arm
+  if(p.attack > 0){
+    ctx.fillStyle = '#ffeaa7';
+    let reach = p.attackType==='kick' ? 55 : 40;
+    ctx.fillRect(p.x + (p.facing===1 ? p.w : -reach), p.y + (p.attackType==='kick'?50:10), reach, 15);
+  }
+  // name + hp bar
+  ctx.fillStyle = 'white';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillText(p.name, p.x, p.y-45);
+}
+
+function drawHealth(){
+  // P1 bar
+  ctx.fillStyle = '#333'; ctx.fillRect(20,20,300,20);
+  ctx.fillStyle = '#ff4757'; ctx.fillRect(20,20, 300 * (p1.hp/100), 20);
+  // P2 bar
+  ctx.fillStyle = '#333'; ctx.fillRect(480,20,300,20);
+  ctx.fillStyle = '#2ed573'; ctx.fillRect(480 + 300*(1-p2.hp/100),20, 300*(p2.hp/100), 20);
+  ctx.fillStyle='white'; ctx.font='bold 16px sans-serif';
+  ctx.fillText('YOU: '+p1.hp, 20, 55);
+  ctx.fillText('CPU: '+p2.hp, 680, 55);
+}
+
+function hitTest(a,b){
+  let reach = a.attackType==='kick' ? 55 : 40;
+  let ax1 = a.facing===1 ? a.x + a.w : a.x - reach;
+  let ax2 = ax1 + reach;
+  let bx1 = b.x, bx2 = b.x + b.w;
+  let ay1 = a.y + (a.attackType==='kick'?50:10), ay2 = ay1+15;
+  let by1 = b.y, by2 = b.y + b.h;
+  return ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
+}
+
+function update(){
+  // P1 movement
+  p1.blocking = keys['s'] || keys['S'];
+  if(!p1.blocking){
+    if(keys['a']||keys['A']) { p1.x-=5; p1.facing=-1; }
+    if(keys['d']||keys['D']) { p1.x+=5; p1.facing=1; }
+  }
+  if((keys['w']||keys['W']) && p1.onGround){ p1.vy=-14; p1.onGround=false; }
+
+  // gravity
+  [p1,p2].forEach(p=>{
+    p.vy+=0.7; p.y+=p.vy;
+    if(p.y>=300){ p.y=300; p.vy=0; p.onGround=true; }
+    p.x = Math.max(0, Math.min(750, p.x));
+    if(p.attack>0) p.attack--;
+  });
+
+  // Face each other
+  p1.facing = p1.x < p2.x ? 1 : -1;
+  p2.facing = p2.x < p1.x ? 1 : -1;
+
+  // CPU simple AI
+  let dist = Math.abs(p1.x - p2.x);
+  p2.blocking = Math.random()<0.15;
+  if(dist > 70 && !p2.blocking){
+    p2.x += p2.x < p1.x ? 3 : -3;
+  } else if(dist <= 70 && p2.attack===0 && Math.random()<0.08){
+    p2.attack = 12; p2.attackType = Math.random()<0.5?'punch':'kick';
+  }
+
+  // Attacks
+  if(p1.attack===12){ // just started
+    if(hitTest(p1,p2) && !p2.blocking){
+      let dmg = p1.attackType==='kick'?12:8;
+      p2.hp = Math.max(0, p2.hp-dmg);
+      p2.x += p1.facing*20;
+    }
+  }
+  if(p2.attack===12){
+    if(hitTest(p2,p1) && !p1.blocking){
+      let dmg = p2.attackType==='kick'?12:8;
+      p1.hp = Math.max(0, p1.hp-dmg);
+      p1.x += p2.facing*20;
+    }
+  }
+
+  // Win check
+  if(p1.hp<=0 || p2.hp<=0){
+    msg.textContent = p1.hp<=0 ? "💀 CPU WINS! Press R to rematch" : "🏆 YOU WIN! Press R to rematch";
+  }
+}
+
+function loop(){
+  ctx.clearRect(0,0,800,400);
+  // ground
+  ctx.fillStyle='#2f3542'; ctx.fillRect(0,380,800,20);
+  update();
+  drawHealth();
+  drawFighter(p1);
+  drawFighter(p2);
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener('keydown', e=>{
+  keys[e.key]=true;
+  if(e.key==='j'||e.key==='J'){ if(p1.attack===0){ p1.attack=15; p1.attackType='punch'; } }
+  if(e.key==='k'||e.key==='K'){ if(p1.attack===0){ p1.attack=15; p1.attackType='kick'; } }
+  if(e.key==='r'||e.key==='R') reset();
+});
+document.addEventListener('keyup', e=> keys[e.key]=false);
+
+reset();
+loop();
+</script>
+</body>
+</html>
